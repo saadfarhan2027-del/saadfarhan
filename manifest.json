@@ -1,0 +1,15 @@
+{
+  "name": "حسابات المحل",
+  "short_name": "حسابات",
+  "description": "نظام محاسبي متعدد العملات لمحل الجملة والتجزئة — يعمل دون اتصال",
+  "dir": "rtl",
+  "lang": "ar",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f5f7",
+  "theme_color": "#0f6e6e",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
