@@ -106,7 +106,27 @@ main#main{padding:18px;overflow:auto}
   #printArea table{width:100%;border-collapse:collapse}
   #printArea td,#printArea th{border:1px solid #999;padding:4px 6px;text-align:right}
   #printArea .r{text-align:left;font-variant-numeric:tabular-nums}
+  #printArea .doc-title{text-align:center;border-bottom:2px solid #333;padding-bottom:6px;margin-bottom:8px}
 }
+/* ====== تحسين الجوال والمشاركة (M8) ====== */
+@media(max-width:768px){
+  #modalBack{padding:0}
+  #modalBox{max-width:100vw!important;width:100vw;height:100vh;border-radius:0;padding:12px;overflow:auto}
+  #modalBox .mhead{position:sticky;top:-12px;background:#fff;z-index:3;padding:6px 0}
+  #modalBox input,#modalBox select,#modalBox textarea{font-size:16px}
+  button{min-height:44px}
+  .mfoot{position:sticky;bottom:0;background:#fff;padding:10px 0;border-top:2px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;z-index:2}
+  .mfoot button{flex:1;min-width:140px}
+  .jl-card{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px;background:#fafcfd}
+  .jl-card .g{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .jl-card label{font-size:11px;margin:4px 0 2px}
+  .shareBar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .shareBar button{min-height:42px}
+  .numPad{font-size:18px}
+}
+.shareBar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.shareBar button{min-height:40px}
+.mfoot{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 </style>
 </head>
 <body>
@@ -546,11 +566,17 @@ async function viewEntry(id){
     var actions = '';
     if (e.status==='draft' && can('accounting.post')) actions += '<button class="pri" id="btnDoPost">ترحيل</button> ';
     if (e.status==='posted' && can('accounting.reverse')) actions += '<button class="dan" id="btnDoRev">عكس القيد</button>';
+    var jText = docWrap('قيد ' + (e.entry_no||'(مسودة)'), [
+      'التاريخ: ' + e.date, 'البيان: ' + e.memo, ''
+    ].concat(d.lines.map(function(l){
+      return esc(l.account_code)+' '+l.account_name+': '+(l.debit? 'مدين '+fmtMoney(l.debit,l.currency):'دائن '+fmtMoney(l.credit,l.currency))+' — أساس '+fmtNum(num0(l.debit_base)-num0(l.credit_base));
+    })).concat(['', 'الإجمالي بالأساس: ' + fmtNum(d.lines.reduce(function(a,l){ return a+num0(l.debit_base); },0))]));
     openModal('قيد ' + (e.entry_no||'(مسودة)'),
       '<div class="kv"><b>التاريخ</b><span>'+esc(e.date)+'</span><b>الحالة</b><span>'+statusBadge(e.status)+'</span>'
       + '<b>المصدر</b><span>'+esc(e.source_type)+'</span><b>أنشأه</b><span>'+esc(e.created_by)+'</span></div>'
       + '<p>'+esc(e.memo)+'</p>'
       + '<table><tr><th>الحساب</th><th>مدين</th><th>دائن</th><th>السعر</th><th>مدين (أساس)</th><th>دائن (أساس)</th><th>ملاحظة</th></tr>'+lines+'</table>'
+      + shareBarHtml(jText, true)
       + '<div style="margin-top:12px">'+actions+'</div>',
       function(){
         var p=$('btnDoPost'); if(p) p.onclick=async function(){ try{ await api('journal.post',{entry_id:e.id}); toast('تم الترحيل'); closeModal(); loadJournalList(); }catch(err){ toast(err.message_ar||String(err),true);} };
@@ -573,29 +599,30 @@ function leafAccounts(){ return S.snap.accounts||[]; }
 function renderEntryForm(){
   var opts = leafAccounts().map(function(a){ return '<option value="'+esc(a.id)+'">'+esc(a.code)+' — '+esc(a.name_ar)+'</option>'; }).join('');
   var curOpts = (S.snap.currencies||[]).map(function(c){ return '<option value="'+esc(c.code)+'">'+esc(c.code)+'</option>'; }).join('');
-  var rows = EF.lines.map(function(l,i){
-    return '<tr>'
-      + '<td><select data-i="'+i+'" data-f="account_id"><option value="">— اختر —</option>'+opts+'</select></td>'
-      + '<td><input type="number" data-i="'+i+'" data-f="debit" value="'+esc(l.debit)+'" min="0"></td>'
-      + '<td><input type="number" data-i="'+i+'" data-f="credit" value="'+esc(l.credit)+'" min="0"></td>'
-      + '<td><select data-i="'+i+'" data-f="currency">'+curOpts+'</select></td>'
-      + '<td><input type="number" step="0.0001" data-i="'+i+'" data-f="fx_rate" value="'+esc(l.fx_rate)+'"></td>'
-      + '<td><input data-i="'+i+'" data-f="memo" value="'+esc(l.memo)+'"></td>'
-      + '<td><button class="sm dan" data-del="'+i+'">✕</button></td></tr>';
+  var cards = EF.lines.map(function(l,i){
+    return '<div class="jl-card">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center"><b>سطر '+(i+1)+'</b><button class="sm dan" data-del="'+i+'">✕ حذف</button></div>'
+      + '<label>الحساب (ورقي)</label><select data-i="'+i+'" data-f="account_id"><option value="">— اختر —</option>'+opts+'</select>'
+      + '<div class="g"><div><label>مدين</label><input type="number" inputmode="decimal" min="0" data-i="'+i+'" data-f="debit" value="'+esc(l.debit)+'"></div>'
+      + '<div><label>دائن</label><input type="number" inputmode="decimal" min="0" data-i="'+i+'" data-f="credit" value="'+esc(l.credit)+'"></div></div>'
+      + '<div class="g"><div><label>العملة</label><select data-i="'+i+'" data-f="currency">'+curOpts+'</select></div>'
+      + '<div><label>سعر الصرف</label><input type="number" inputmode="decimal" step="0.0001" data-i="'+i+'" data-f="fx_rate" value="'+esc(l.fx_rate)+'"></div></div>'
+      + '<label>ملاحظة السطر</label><input data-i="'+i+'" data-f="memo" value="'+esc(l.memo)+'">'
+      + '</div>';
   }).join('');
   var tot = EF.lines.reduce(function(a,l){ a.d+= (Number(l.debit)||0)*(Number(l.fx_rate)||0); a.c+= (Number(l.credit)||0)*(Number(l.fx_rate)||0); return a; },{d:0,c:0});
   var diff = Math.round((tot.d - tot.c) + Number.EPSILON);
   openModal('قيد يدوي جديد',
     '<div class="row"><div><label>التاريخ</label><input type="date" id="efDate" value="'+esc(S.snap.today)+'"></div>'
     + '<div style="flex:2"><label>البيان</label><input id="efMemo" placeholder="بيان القيد"></div></div>'
-    + '<table style="margin-top:10px"><tr><th>الحساب (ورقي)</th><th>مدين</th><th>دائن</th><th>العملة</th><th>سعر الصرف</th><th>ملاحظة</th><th></th></tr>'+rows+'</table>'
+    + '<div style="margin-top:10px">'+cards+'</div>'
     + '<button class="sm" id="efAdd" style="margin-top:8px">+ إضافة سطر</button>'
     + '<div style="margin-top:10px"><span>مدين بالأساس: <b class="num">'+fmtNum(tot.d)+'</b> — دائن بالأساس: <b class="num">'+fmtNum(tot.c)+'</b> — '
     + 'الفرق: <b class="num" style="color:'+(diff===0?'var(--ok)':'var(--dan)')+'">'+fmtNum(diff)+'</b></span></div>'
     + '<div id="efErr"></div>'
-    + '<div style="margin-top:12px;display:flex;gap:8px">'
-    + '<button class="pri" id="efPost">حفظ وترحيل</button>'
-    + '<button id="efDraft">حفظ كمسودة</button></div>',
+    + '<div class="mfoot">'
+    + '<button class="pri" id="efPost">💾 حفظ وترحيل</button>'
+    + '<button id="efDraft">📝 حفظ كمسودة</button></div>',
     function(){
       $('efAdd').onclick = function(){ EF.lines.push(blankLine()); renderEntryForm(); };
       $('modalBox').querySelectorAll('[data-i]').forEach(function(el){
@@ -712,7 +739,7 @@ function pageFx(){
     + (can('accounting.fx_rates') ? '<div class="card"><div class="row">'
       + '<div><label>التاريخ</label><input type="date" id="fxDate" value="'+esc(S.snap.today)+'"></div>'
       + '<div><label>العملة</label><select id="fxCur">'+curOpts+'</select></div>'
-      + '<div><label>السعر</label><input type="number" step="0.0001" id="fxRate"></div>'
+      + '<div><label>السعر</label><input type="number inputmode="decimal"> step="0.0001" id="fxRate"></div>'
       + '<div><label>المصدر</label><input id="fxSource" value="manual"></div>'
       + '<div><button class="pri" id="btnFxSave">حفظ</button></div></div></div>' : '')
     + '<div class="card"><h3>آخر الأسعار المسجلة</h3><div id="fxList">…</div></div>';
@@ -740,14 +767,29 @@ function pageTb(){
   return '<h2>ميزان المراجعة</h2><div class="row">'
     + '<div><label>من</label><input type="date" id="tbFrom"></div>'
     + '<div><label>إلى</label><input type="date" id="tbTo" value="'+esc(S.snap.today)+'"></div>'
-    + '<div><button class="pri" id="btnTbRun">عرض</button> <button id="btnTbCsv">تصدير CSV</button></div></div>'
+    + '<div><button class="pri" id="btnTbRun">عرض</button> <button id="btnTbCsv">تصدير CSV</button> <button id="btnTbShare">📤 مشاركة</button></div></div>'
     + '<div id="tbOut"></div>';
 }
 pageTb.mount = function(){
   var last = null;
   $('btnTbRun').onclick = runTb;
-  $('btnTbCsv').onclick = function(){ if(last) downloadCsv('trial-balance.csv', last); };
+  $('btnTbCsv').onclick = function(){ if(window._tbCsv) downloadCsv('trial-balance.csv', window._tbCsv); };
+  $('btnTbShare').onclick = function(){
+    var d = window._tbCsv; if (!d) return;
+    var t = docWrap('ميزان المراجعة ' + d.from + ' ← ' + d.to, [
+      d.balanced? 'الميزان متوازن ✓' : 'غير متوازن!',
+      'إجمالي مدين: ' + fmtNum(d.totals.debit) + ' — إجمالي دائن: ' + fmtNum(d.totals.credit), ''
+    ].concat(d.rows.slice(0,15).map(function(r){
+      return r.code + ' ' + r.name_ar + ': ' + fmtNum(r.closing_debit || r.closing_credit) + (r.closing_debit? ' مدين':' دائن');
+    })));
+    shareDoc(t, 'ميزان المراجعة');
+  };
   runTb();
+};
+window.shareDoc = function(text, title){
+  window._shareText = text;
+  if (navigator.share) navigator.share({ text: text, title: title||'' }).catch(function(){});
+  else openModal('مشاركة: ' + (title||'مستند'), shareBarHtml(text, true), null);
 };
 async function runTb(){
   try {
@@ -1136,10 +1178,10 @@ function renderPosCart(){
     var tot = Math.round((c.qty*c.price*(1-(c.disc||0)/100) + Number.EPSILON)*100)/100;
     return '<div class="crow">'
       + '<span class="nm">'+esc(c.name)+'</span>'
-      + '<input type="number" min="0" value="'+c.qty+'" style="width:64px" onchange="POS.cart['+i+'].qty=Number(this.value);renderPos()" title="الكمية">'
+      + '<input type="number inputmode="decimal"> min="0" value="'+c.qty+'" style="width:64px" onchange="POS.cart['+i+'].qty=Number(this.value);renderPos()" title="الكمية">'
       + '<select style="width:auto" onchange="changeCartUnit('+i+',this.value)">'+unitOpts(c, i)+'</select>'
-      + '<input type="number" min="0" value="'+c.price+'" style="width:90px" onchange="POS.cart['+i+'].price=Number(this.value);renderPos()" title="السعر">'
-      + '<input type="number" min="0" max="100" value="'+(c.disc||0)+'" style="width:56px" onchange="POS.cart['+i+'].disc=Number(this.value);renderPos()" title="خصم %">'
+      + '<input type="number inputmode="decimal"> min="0" value="'+c.price+'" style="width:90px" onchange="POS.cart['+i+'].price=Number(this.value);renderPos()" title="السعر">'
+      + '<input type="number inputmode="decimal"> min="0" max="100" value="'+(c.disc||0)+'" style="width:56px" onchange="POS.cart['+i+'].disc=Number(this.value);renderPos()" title="خصم %">'
       + '<span style="min-width:90px" class="num">'+fmtNum(tot)+'</span>'
       + '<button class="sm dan" onclick="posDel('+i+')">✕</button></div>';
   }).join('');
@@ -1239,7 +1281,7 @@ function openPayModal(){
     }
     if (PM.method==='cash'||PM.method==='mixed') {
       html += '<label>الصندوق (يجب أن يعمل بعملة الفاتورة '+esc(POS.currency)+')</label><select id="pmBox">'+boxOpts+'</select>'
-        + '<label>المبلغ المدفوع نقدًا</label><input type="number" id="pmCash" value="'+PM.cashAmount+'">'
+        + '<label>المبلغ المدفوع نقدًا</label><input type="number inputmode="decimal"> id="pmCash" value="'+PM.cashAmount+'">'
         + '<div class="muted">الباقي للعميل: <span id="pmChange" class="num"></span></div>';
     }
     if (PM.method==='credit'||PM.method==='mixed') {
@@ -1394,6 +1436,14 @@ async function viewInvoice(id){
     var sched = d.schedules.map(function(s){
       return '<tr><td>'+esc(s.due_date)+'</td><td class="r">'+fmtMoney(s.amount,s.currency)+'</td><td>'+esc(s.status)+'</td></tr>';
     }).join('');
+    var invText = docWrap('فاتورة ' + inv.invoice_no, [
+      'التاريخ: ' + inv.date,
+      'الطرف: ' + (inv.party||'نقدي'),
+      'النوع: ' + inv.doc_class, ''
+    ].concat(d.lines.map(function(l){ return l.item + ' × ' + fmtNum(l.qty) + ' = ' + fmtNum(l.line_total); }))
+     .concat(['', 'الإجمالي: ' + fmtMoney(inv.total, inv.currency),
+              'المدفوع: ' + fmtMoney(inv.paid_total, inv.currency),
+              'الحالة: ' + inv.status]));
     var actions='';
     if (inv.doc_class==='sales' && inv.status!=='void' && can('invoices.return')) actions+='<button class="pri" onclick="openReturnModal(\''+inv.id+'\')">↩ مرتجع من هذه الفاتورة</button> ';
     if (inv.doc_class==='sales' && inv.status!=='void' && num0(inv.paid_total)===0 && can('invoices.void')) actions+='<button class="dan" onclick="voidInvoice(\''+inv.id+'\')">إلغاء الفاتورة</button> ';
@@ -1406,6 +1456,7 @@ async function viewInvoice(id){
       +(inv.return_reason?'<b>سبب المرتجع</b><span>'+esc(inv.return_reason)+'</span>':'')+'</div>'
       +'<table style="margin-top:10px"><tr><th>الصنف</th><th>كمية</th><th>السعر</th><th>الإجمالي</th><th>التكلفة (أساس)</th></tr>'+lines+'</table>'
       +(sched? '<h3>الجدولة</h3><table><tr><th>الاستحقاق</th><th>المبلغ</th><th>الحالة</th></tr>'+sched+'</table>':'')
+      + shareBarHtml(invText, false)
       +'<div style="margin-top:12px">'+actions+'</div>',
       null, true);
   } catch(e){ toast(e.message_ar||String(e), true); }
@@ -1424,7 +1475,7 @@ async function openReturnModal(id){
   var d = await api('invoices.get', {id:id});
   var rows = d.lines.map(function(l,i){
     return '<tr><td>'+esc(l.item)+'</td><td class="r">'+l.qty+'</td>'
-      +'<td><input type="number" min="0" max="'+l.qty+'" value="0" id="rt_'+i+'"></td></tr>';
+      +'<td><input type="number inputmode="decimal"> min="0" max="'+l.qty+'" value="0" id="rt_'+i+'"></td></tr>';
   }).join('');
   var boxes = (await api('reports.cashBalances',{})).map(function(b){return '<option value="'+b.id+'">'+esc(b.name)+' ('+esc(b.currency)+')</option>';}).join('');
   openModal('مرتجع من '+d.invoice.invoice_no,
@@ -1482,11 +1533,11 @@ async function openPurchaseForm(){
   openModal('فاتورة شراء جديدة',
     '<div class="row"><div><label>المورد</label><select id="puSup">'+supOpts+'</select></div>'
     +'<div><label>العملة</label><select id="puCcy">'+curOpts+'</select></div>'
-    +'<div><label>سعر الصرف (اتركه فارغًا لسعر اليوم)</label><input type="number" step="0.0001" id="puFx" placeholder="تلقائي"></div></div>'
+    +'<div><label>سعر الصرف (اتركه فارغًا لسعر اليوم)</label><input type="number inputmode="decimal"> step="0.0001" id="puFx" placeholder="تلقائي"></div></div>'
     +'<table style="margin-top:8px"><tr><th>الصنف</th><th>الكمية</th><th>تكلفة الوحدة</th></tr><tr>'
-    +'<td><select id="puItem">'+itemOpts+'</select></td><td><input type="number" id="puQty" value="1"></td><td><input type="number" id="puCost" value="0"></td></tr></table>'
+    +'<td><select id="puItem">'+itemOpts+'</select></td><td><input type="number inputmode="decimal"> id="puQty" value="1"></td><td><input type="number inputmode="decimal"> id="puCost" value="0"></td></tr></table>'
     +'<button class="sm" id="puAddLine">+ سطر آخر</button>'
-    +'<div class="row" style="margin-top:10px"><div><label>دفعة نقدية (اختياري)</label><input type="number" id="puCash" value="0"></div>'
+    +'<div class="row" style="margin-top:10px"><div><label>دفعة نقدية (اختياري)</label><input type="number inputmode="decimal"> id="puCash" value="0"></div>'
     +'<div><label>الصندوق</label><select id="puBox">'+boxOpts+'</select></div>'
     +'<div><label>الاستحقاق</label><input type="date" id="puDue"></div></div>'
     +'<div id="puErr"></div>',
@@ -1495,7 +1546,7 @@ async function openPurchaseForm(){
       $('puAddLine').onclick=function(){
         window._puLines.push({item:$('puItem').value,qty:Number($('puQty').value)||0,cost:Number($('puCost').value)||0});
         var tr=document.createElement('tr');
-        tr.innerHTML='<td><select class="puItem2">'+itemOpts+'</select></td><td><input type="number" class="puQty2" value="1"></td><td><input type="number" class="puCost2" value="0"></td>';
+        tr.innerHTML='<td><select class="puItem2">'+itemOpts+'</select></td><td><input type="number inputmode="decimal"> class="puQty2" value="1"></td><td><input type="number inputmode="decimal"> class="puCost2" value="0"></td>';
         $('puAddLine').parentNode.querySelector('table tbody').appendChild(tr);
       };
       var b=document.createElement('button'); b.className='pri'; b.textContent='حفظ وترحيل'; b.style.marginTop='12px';
@@ -1517,7 +1568,7 @@ async function openPurchaseForm(){
 }
 async function openPurchaseReturnModal(id){
   var d = await api('invoices.get', {id:id});
-  var rows=d.lines.map(function(l,i){ return '<tr><td>'+esc(l.item)+'</td><td class="r">'+l.qty+'</td><td><input type="number" min="0" max="'+l.qty+'" value="0" id="prt_'+i+'"></td></tr>'; }).join('');
+  var rows=d.lines.map(function(l,i){ return '<tr><td>'+esc(l.item)+'</td><td class="r">'+l.qty+'</td><td><input type="number inputmode="decimal"> min="0" max="'+l.qty+'" value="0" id="prt_'+i+'"></td></tr>'; }).join('');
   openModal('مردود شراء من '+d.invoice.invoice_no,
     '<table><tr><th>الصنف</th><th>الكمية</th><th>المرتجع</th></tr>'+rows+'</table>'
     +'<label style="margin-top:8px">السبب (إلزامي)</label><input id="prtReason"><div id="prtErr"></div>',
@@ -1563,8 +1614,8 @@ async function openPaymentForm(klass){
     +'<div><label>الطرف</label><select id="pyParty" onchange="loadOpenInvoices(\''+klass+'\')">'+pOpts+'</select></div>'
     +'<div><label>الصندوق/الحساب</label><select id="pyBox">'+bOpts+'</select></div>'
     +'<div><label>عملة السند</label><input id="pyCcy" value="'+esc(S.snap.base_currency)+'" style="width:80px"></div>'
-    +'<div><label>سعر الصرف (فارغ = سعر اليوم)</label><input type="number" step="0.0001" id="pyFx" placeholder="تلقائي"></div>'
-    +'<div><label>المبلغ</label><input type="number" id="pyAmount"></div></div>'
+    +'<div><label>سعر الصرف (فارغ = سعر اليوم)</label><input type="number inputmode="decimal"> step="0.0001" id="pyFx" placeholder="تلقائي"></div>'
+    +'<div><label>المبلغ</label><input type="number inputmode="decimal"> id="pyAmount"></div></div>'
     +'<h3>التسوية بالفواتير المفتوحة</h3><div id="pyOpen" class="muted">اختر الطرف أولًا…</div>'
     +'<label style="margin-top:8px">ملاحظة</label><input id="pyNote">'
     +'<div id="pyErr"></div>',
@@ -1592,7 +1643,7 @@ window.loadOpenInvoices = async function(klass){
     var d = await api('invoices.list', { doc_class: klass==='receipt'?'sales':'purchase', party_id: pid });
     var open = d.filter(function(x){ return x.status==='posted'||x.status==='partial'; });
     $('pyOpen').innerHTML = open.length? '<table><tr><th>الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>المتبقي</th><th>تسوية الآن</th></tr>'
-      + open.map(function(x){ return '<tr><td>'+esc(x.invoice_no)+'</td><td>'+esc(x.date)+'</td><td class="num">'+fmtMoney(x.total,x.currency)+'</td><td class="num">'+fmtMoney(x.total-x.paid_total,x.currency)+'</td><td><input type="number" min="0" data-inv="'+esc(x.id)+'" placeholder="0"></td></tr>'; }).join('')+'</table>'
+      + open.map(function(x){ return '<tr><td>'+esc(x.invoice_no)+'</td><td>'+esc(x.date)+'</td><td class="num">'+fmtMoney(x.total,x.currency)+'</td><td class="num">'+fmtMoney(x.total-x.paid_total,x.currency)+'</td><td><input type="number inputmode="decimal"> min="0" data-inv="'+esc(x.id)+'" placeholder="0"></td></tr>'; }).join('')+'</table>'
       + '<p class="muted">المبالغ بعملة كل فاتورة — فرق الصرف المحقق يُقيد تلقائيًا.</p>'
       : '<p class="muted">لا فواتير مفتوحة لهذا الطرف — السند كله على الحساب.</p>';
   } catch(e){ $('pyOpen').innerHTML='<div class="err-box">'+esc(e.message_ar||String(e))+'</div>'; }
@@ -1677,7 +1728,7 @@ function openCustomerForm(){
     '<label>الاسم</label><input id="ncName"><label>الهاتف</label><input id="ncPhone">'
     +'<label>النوع</label><select id="ncType"><option value="retail">تجزئة</option><option value="wholesale">جملة</option></select>'
     +'<label>حد الائتمان (JSON لكل عملة، مثال {"USD":1000} — اتركه فارغًا لعدم تحديد)</label><input id="ncLimit" dir="ltr" placeholder=\'{"USD":1000}\'>'
-    +'<label>أيام الائتمان</label><input type="number" id="ncDays" value="30">',
+    +'<label>أيام الائتمان</label><input type="number inputmode="decimal"> id="ncDays" value="30">',
     function(){
       var b=document.createElement('button'); b.className='pri'; b.textContent='إضافة'; b.style.marginTop='10px';
       $('modalBox').appendChild(b);
@@ -1694,7 +1745,7 @@ function openCustomerForm(){
 function openSupplierForm(){
   openModal('مورد جديد',
     '<label>الاسم</label><input id="nsName"><label>الهاتف</label><input id="nsPhone">'
-    +'<label>شروط السداد (يوم)</label><input type="number" id="nsTerms" value="30">',
+    +'<label>شروط السداد (يوم)</label><input type="number inputmode="decimal"> id="nsTerms" value="30">',
     function(){
       var b=document.createElement('button'); b.className='pri'; b.textContent='إضافة'; b.style.marginTop='10px';
       $('modalBox').appendChild(b);
@@ -1744,8 +1795,8 @@ function openItemForm(id){
       +'<label>SKU</label><input id="niSku" value="'+esc(editing?editing.sku:'')+'" '+(editing?'disabled':'')+'>'
       +(editing? '' : '<label>الوحدة الأساسية</label><select id="niUnit">'+uOpts+'</select>'
       +'<label>طريقة التكلفة</label><select id="niCost"><option>WAC</option><option>FIFO</option></select>')
-      +'<div class="row"><div><label>حد إعادة الطلب</label><input type="number" id="niReorder" value="'+(editing?editing.reorder_point_base||0:0)+'"></div>'
-      +'<div><label>كمية الطلب المقترحة</label><input type="number" id="niReQty" value="'+(editing?editing.reorder_qty_base||0:0)+'"></div></div>',
+      +'<div class="row"><div><label>حد إعادة الطلب</label><input type="number inputmode="decimal"> id="niReorder" value="'+(editing?editing.reorder_point_base||0:0)+'"></div>'
+      +'<div><label>كمية الطلب المقترحة</label><input type="number inputmode="decimal"> id="niReQty" value="'+(editing?editing.reorder_qty_base||0:0)+'"></div></div>',
       function(){
         var b=document.createElement('button'); b.className='pri'; b.textContent='حفظ'; b.style.marginTop='10px';
         $('modalBox').appendChild(b);
@@ -1765,7 +1816,7 @@ async function openUnitsEditor(itemId){
   var iu = await api('inventory.itemUnits.get', { item_id:itemId });
   var rows = iu.map(function(u,i){
     return '<tr><td><select id="iu_unit_'+i+'">'+units.map(function(x){return '<option value="'+x.id+'" '+(x.id===u.unit_id?'selected':'')+'>'+esc(x.name_ar)+'</option>';}).join('')+'</select></td>'
-      +'<td><input type="number" step="0.001" id="iu_conv_'+i+'" value="'+u.conversion_to_base+'"></td>'
+      +'<td><input type="number inputmode="decimal"> step="0.001" id="iu_conv_'+i+'" value="'+u.conversion_to_base+'"></td>'
       +'<td><input id="iu_bc_'+i+'" value="'+esc(u.barcode)+'"></td></tr>';
   }).join('');
   openModal('وحدات '+it.name_ar,
@@ -1777,7 +1828,7 @@ async function openUnitsEditor(itemId){
         var i=window._iuCount++;
         var tr=document.createElement('tr');
         tr.innerHTML='<td><select id="iu_unit_'+i+'">'+units.map(function(x){return '<option value="'+x.id+'">'+esc(x.name_ar)+'</option>';}).join('')+'</select></td>'
-          +'<td><input type="number" id="iu_conv_'+i+'" value="1"></td><td><input id="iu_bc_'+i+'"></td>';
+          +'<td><input type="number inputmode="decimal"> id="iu_conv_'+i+'" value="1"></td><td><input id="iu_bc_'+i+'"></td>';
         $('iuRows').appendChild(tr);
       };
       var b=document.createElement('button'); b.className='pri'; b.textContent='حفظ الوحدات'; b.style.marginTop='10px';
@@ -1837,7 +1888,7 @@ window.startCount = async function(){
   var c = await api('inventory.counts.create', {});
   var snap = await api('reports.posSnapshot', {});
   var rows = snap.items.filter(function(i){return i.qty_base!==0;}).map(function(i,idx){
-    return '<tr><td>'+esc(i.name_ar)+'</td><td class="num">'+fmtNum(i.qty_base)+'</td><td><input type="number" step="0.01" data-item="'+i.id+'" value="'+i.qty_base+'"></td></tr>';
+    return '<tr><td>'+esc(i.name_ar)+'</td><td class="num">'+fmtNum(i.qty_base)+'</td><td><input type="number inputmode="decimal"> step="0.01" data-item="'+i.id+'" value="'+i.qty_base+'"></td></tr>';
   }).join('');
   openModal('جرد '+c.count_no,
     '<p class="muted">أدخل الكمية الفعلية المعدودة لكل صنف ثم رحّل — العجز يُقيد على 5201 والزيادة على 4501.</p>'
@@ -1979,7 +2030,7 @@ function scanDebtCases(){
 }
 function prvMethodChange(){
   var m=$('prvMethod').value;
-  $('prvExtra').innerHTML = m==='percent' ? '<input type="number" id="prvRate" placeholder="النسبة %" min="0" max="100">' : '<span class="muted">'+(m==='aging'?'حسب شرائح الأعمار المضبوطة':'حدد المبالغ عند التنفيذ عبر API')+'</span>';
+  $('prvExtra').innerHTML = m==='percent' ? '<input type="number inputmode="decimal"> id="prvRate" placeholder="النسبة %" min="0" max="100">' : '<span class="muted">'+(m==='aging'?'حسب شرائح الأعمار المضبوطة':'حدد المبالغ عند التنفيذ عبر API')+'</span>';
 }
 function runProvision(){
   var p = { method: $('prvMethod').value, reason: 'تشغيل من الشاشة' };
@@ -1994,7 +2045,7 @@ async function openWriteoffForm(){
   if (!cases.length) { toast('لا حالات مفتوحة — نفّذ المسح أولًا', true); return; }
   openModal('طلب إعدام دين',
     '<label>الحالة</label><select id="woCase">'+cases.map(function(c){ return '<option value="'+c.id+'">'+esc(c.case_no)+' — '+esc(c.party)+' — '+fmtMoney(c.outstanding,c.currency)+'</option>'; }).join('')+'</select>'
-    +'<label>المبلغ (فارغ = كامل المستحق)</label><input type="number" id="woAmount">'
+    +'<label>المبلغ (فارغ = كامل المستحق)</label><input type="number inputmode="decimal"> id="woAmount">'
     +'<label>السبب (إلزامي — يُسجل في التدقيق)</label><textarea id="woReason"></textarea>'
     +'<label>مرفق داعم (اختياري)</label><input type="file" id="woFile">'
     +'<div id="woErr"></div>',
@@ -2334,6 +2385,41 @@ window.decideScore = function(id, decision){
   var note=prompt('ملاحظة القرار:');
   api('wallets.scores.decide',{score_id:id, decision:decision, note:note||''}).then(function(){ toast('حُسم التقييم'); renderWtScores($('wtBody')); })
     .catch(function(e){ toast(e.message_ar||String(e), true); });
+};
+
+/* ====== مشاركة وطباعة المستندات (واتساب/تليجرام/مشاركة النظام) ====== */
+function docWrap(title, lines){
+  var t = '📋 ' + title + '\n────────────────────';
+  (lines||[]).forEach(function(l){ t += '\n' + l; });
+  t += '\n────────────────────\n' + (S.user? S.user.name : '') + ' — ' + new Date().toLocaleDateString('ar');
+  return t;
+}
+function printText(text, title){
+  $('printArea').innerHTML = '<div class="doc-title"><b>'+esc(title||'مستند')+'</b></div>'
+    + '<pre style="white-space:pre-wrap;font-family:inherit;font-size:14px">'+esc(text)+'</pre>';
+  window.print();
+}
+function waLink(t){ return 'https://wa.me/?text=' + encodeURIComponent(t); }
+function tgLink(t){ return 'https://t.me/share/url?url=' + encodeURIComponent(location.href) + '&text=' + encodeURIComponent(t); }
+function shareBarHtml(text, withPrint){
+  window._shareText = text;
+  return '<div class="shareBar">'
+    + '<button onclick="shareVia(\'wa\')">🟢 واتساب</button>'
+    + '<button onclick="shareVia(\'tg\')">🔵 تليجرام</button>'
+    + '<button onclick="shareVia(\'native\')">📤 مشاركة</button>'
+    + '<button onclick="shareVia(\'copy\')">📋 نسخ</button>'
+    + (withPrint? '<button onclick="printText(window._shareText, \'مستند\')">🖨 طباعة</button>':'')
+    + '</div>';
+}
+window.shareVia = function(how){
+  var t = window._shareText || '';
+  if (how==='wa') return window.open(waLink(t), '_blank');
+  if (how==='tg') return window.open(tgLink(t), '_blank');
+  if (how==='copy') return navigator.clipboard.writeText(t).then(function(){ toast('📋 تم النسخ — ألصقه في أي محادثة'); }, function(){});
+  if (how==='native'){
+    if (navigator.share) navigator.share({ text: t }).catch(function(){});
+    else { shareVia('copy'); toast('📋 تم النسخ — شاركه من أي تطبيق'); }
+  }
 };
 
 /* ================= الإقلاع ================= */
