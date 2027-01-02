@@ -230,24 +230,29 @@ var ACTION_ENTITY = {
   'inventory.items.update':'items', 'parties.customers.update':'customers', 'parties.suppliers.update':'suppliers'
 };
 async function rawApi(action, params){
-  var body = {
-    action: action, params: params || {},
-    session_token: S.session, device_id: S.deviceId,
-    client_op_id: uuid()
-  };
-  var res = await fetch(S.url, { method:'POST', body: JSON.stringify(body), headers:{'Content-Type':'text/plain;charset=utf-8'} });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  var j = await res.json();
-  if (!j.ok) {
-    if (j.error && (j.error.code==='AUTH_EXPIRED'||j.error.code==='AUTH')) {
-      toast(j.error.message_ar, true);
-      doLogout(true);
-      throw j.error;
-    }
-    throw j.error;
-  }
-  if (j.duplicate) toast('عملية مكررة — أُعيدت نتيجة العملية الأصلية دون تنفيذ ثانٍ');
-  return j.data;
+  /* google.script.run — نفس الأصل، بلا CORS نهائيًا */
+  return new Promise(function(resolve, reject){
+    google.script.run
+      .withSuccessHandler(function(json){
+        try{
+          var r = JSON.parse(json);
+          if(r.ok){
+            if(r.duplicate) toast('عملية مكررة — أُعيدت نتيجة الأصل');
+            resolve(r.data);
+          } else {
+            if(r.error && (r.error.code==='AUTH_EXPIRED'||r.error.code==='AUTH')){
+              toast(r.error.message_ar, true);
+              doLogout(true);
+              reject(r.error);
+            } else {
+              reject(r.error);
+            }
+          }
+        } catch(pe){ reject({code:'PARSE', message_ar:'فشل التحليل'}); }
+      })
+      .withFailureHandler(function(e){ reject({code:'NETWORK', message_ar:String(e)}); })
+      .apiCall(action, JSON.stringify(params||{}), S.session, S.deviceId, uuid());
+  });
 }
 async function api(action, params){
   if (!navigator.onLine && OFFLINE_OK[action]) return enqueueOp(action, params);
@@ -255,7 +260,7 @@ async function api(action, params){
     return await rawApi(action, params);
   } catch (netErr) {
     if (OFFLINE_OK[action]) return enqueueOp(action, params); // قطع أثناء الإرسال
-    toast('تعذر الاتصال بالخادم — تحقق من الإنترنت ورابط التطبيق', true);
+    toast('تعذر الاتصال بالخادم', true);
     throw netErr;
   }
 }
