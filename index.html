@@ -2399,23 +2399,25 @@ function printText(text, title){
     + '<pre style="white-space:pre-wrap;font-family:inherit;font-size:14px">'+esc(text)+'</pre>';
   window.print();
 }
-function waLink(t){ return 'https://wa.me/?text=' + encodeURIComponent(t); }
-function tgLink(t){ return 'https://t.me/share/url?url=' + encodeURIComponent(location.href) + '&text=' + encodeURIComponent(t); }
+function waLink(t){ return 'https://wa.me/?text=' + encodeURIComponent(t.slice(0, 1200)); }
+function tgLink(t){ return 'https://t.me/share/url?url=' + encodeURIComponent(location.href) + '&text=' + encodeURIComponent(t.slice(0, 800)); }
 function shareBarHtml(text, withPrint){
   window._shareText = text;
+  var long = text.length > 1200;
   return '<div class="shareBar">'
-    + '<button onclick="shareVia(\'wa\')">🟢 واتساب</button>'
-    + '<button onclick="shareVia(\'tg\')">🔵 تليجرام</button>'
+    + (long ? '' : '<button onclick="shareVia(\'wa\')">🟢 واتساب</button>'
+    + '<button onclick="shareVia(\'tg\')">🔵 تليجرام</button>')
     + '<button onclick="shareVia(\'native\')">📤 مشاركة</button>'
-    + '<button onclick="shareVia(\'copy\')">📋 نسخ</button>'
+    + '<button onclick="shareVia(\'copy\')">📋 نسخ كامل</button>'
     + (withPrint? '<button onclick="printText(window._shareText, \'مستند\')">🖨 طباعة</button>':'')
-    + '</div>';
+    + '</div>'
+    + (long? '<p class="muted">📄 المستند طويل — استخدم «نسخ كامل» ثم ألصقه في واتساب أو تليجرام، أو «مشاركة» من الجوال.</p>':'');
 }
 window.shareVia = function(how){
   var t = window._shareText || '';
   if (how==='wa') return window.open(waLink(t), '_blank');
   if (how==='tg') return window.open(tgLink(t), '_blank');
-  if (how==='copy') return navigator.clipboard.writeText(t).then(function(){ toast('📋 تم النسخ — ألصقه في أي محادثة'); }, function(){});
+  if (how==='copy') return navigator.clipboard.writeText(t).then(function(){ toast('📋 تم النسخ الكامل — ألصقه في أي محادثة'); }, function(){});
   if (how==='native'){
     if (navigator.share) navigator.share({ text: t }).catch(function(){});
     else { shareVia('copy'); toast('📋 تم النسخ — شاركه من أي تطبيق'); }
